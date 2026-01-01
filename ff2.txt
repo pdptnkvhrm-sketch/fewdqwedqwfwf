@@ -1,0 +1,1858 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+
+local DASH_DIST = 10  -- 10 studs front (15 VIP)
+local dashCooldown = 0.75  -- 0.75 second cooldown
+
+-- Feature Toggles
+local Settings = {
+    DashTP = false,
+    GodMode = false,
+    Noclip = false,
+    ObitoUchiha = false,
+    JumpBoost = false,
+    HeadTP = false,
+    GhostMovement = false,
+    GhostFly = false,
+    BallMagnet = false
+}
+
+-- Jump Boost Amount
+local JumpBoostAmount = 50
+
+-- Ghost Movement Settings
+local GhostBoostAmount = 3
+local GhostFloatHeight = 3.5
+local FlySpeed = 50
+
+-- Keybind Settings
+local Keybinds = {
+    DashTP = Enum.KeyCode.T,
+    ObitoUchiha = Enum.KeyCode.W,
+    HeadTP = Enum.KeyCode.H,
+    GhostMovement = Enum.KeyCode.G,
+    BallMagnet = Enum.KeyCode.N
+}
+
+-- FPS Optimization (500-1000 FPS)
+local targetFPS = 1000
+if setfpscap then
+    setfpscap(targetFPS)
+    print("FPS cap set to " .. targetFPS)
+end
+
+local dashing = false
+local lastDash = 0
+local menuVisible = true
+local noclipEnabled = true
+
+-- ==================== GUI MENU ====================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "FF2Menu"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local menuWidth = 650
+local menuHeight = 500
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 0, 0, 0)
+mainFrame.Position = UDim2.new(0.5, -menuWidth/2, 0.5, -menuHeight/2)
+mainFrame.BackgroundColor3 = Color3.fromRGB(15, 10, 20)
+mainFrame.BorderSizePixel = 0
+mainFrame.Visible = true
+mainFrame.ZIndex = 10
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = screenGui
+
+-- Opening animation
+task.wait(0.1)
+TweenService:Create(mainFrame, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = UDim2.new(0, menuWidth, 0, menuHeight)}):Play()
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = mainFrame
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(138, 43, 226)
+stroke.Thickness = 2
+stroke.Transparency = 0.15
+stroke.Parent = mainFrame
+
+-- Modern gradient effect
+local gradient = Instance.new("UIGradient")
+gradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 12, 28)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(12, 8, 20)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 15, 32))
+})
+gradient.Rotation = 135
+gradient.Parent = mainFrame
+
+-- Title Bar with subtle background
+local titleBar = Instance.new("Frame")
+titleBar.Name = "TitleBar"
+titleBar.Size = UDim2.new(1, 0, 0, 50)
+titleBar.Position = UDim2.new(0, 0, 0, 0)
+titleBar.BackgroundColor3 = Color3.fromRGB(25, 18, 35)
+titleBar.BorderSizePixel = 0
+titleBar.Active = true
+titleBar.ZIndex = 11
+titleBar.Parent = mainFrame
+
+local titleBarCorner = Instance.new("UICorner")
+titleBarCorner.CornerRadius = UDim.new(0, 12)
+titleBarCorner.Parent = titleBar
+
+local titleBarStroke = Instance.new("UIStroke")
+titleBarStroke.Color = Color3.fromRGB(138, 43, 226)
+titleBarStroke.Thickness = 2
+titleBarStroke.Transparency = 0.3
+titleBarStroke.Parent = titleBar
+
+local titleBarGradient = Instance.new("UIGradient")
+titleBarGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 20, 40)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 15, 30))
+})
+titleBarGradient.Rotation = 90
+titleBarGradient.Parent = titleBar
+
+local title = Instance.new("TextLabel")
+title.Name = "Title"
+title.Size = UDim2.new(1, -160, 1, 0)
+title.Position = UDim2.new(0, 80, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "⚡ FF2 LYNX HUB V1 ⚡" 
+title.TextColor3 = Color3.fromRGB(200, 160, 255)
+title.TextSize = 20
+title.Font = Enum.Font.GothamBold
+title.TextXAlignment = Enum.TextXAlignment.Center
+title.Active = false
+title.ZIndex = 12
+title.Parent = titleBar
+
+local versionLabel = Instance.new("TextLabel")
+versionLabel.Name = "Version"
+versionLabel.Size = UDim2.new(0, 80, 1, 0)
+versionLabel.Position = UDim2.new(1, -95, 0, 0)
+versionLabel.BackgroundTransparency = 1
+versionLabel.Text = "Dec 2025"
+versionLabel.TextColor3 = Color3.fromRGB(138, 43, 226)
+versionLabel.TextSize = 12
+versionLabel.Font = Enum.Font.GothamBold
+versionLabel.TextXAlignment = Enum.TextXAlignment.Right
+versionLabel.Active = false
+versionLabel.ZIndex = 12
+versionLabel.Parent = titleBar
+
+-- macOS Style Window Controls
+local controlsFrame = Instance.new("Frame")
+controlsFrame.Name = "WindowControls"
+controlsFrame.Size = UDim2.new(0, 70, 0, 16)
+controlsFrame.Position = UDim2.new(0, 12, 0, 17)
+controlsFrame.BackgroundTransparency = 1
+controlsFrame.ZIndex = 13
+controlsFrame.Active = false
+controlsFrame.Parent = titleBar
+
+-- Close Button (Red)
+local closeControl = Instance.new("TextButton")
+closeControl.Name = "CloseControl"
+closeControl.Size = UDim2.new(0, 12, 0, 12)
+closeControl.Position = UDim2.new(0, 0, 0, 2)
+closeControl.BackgroundColor3 = Color3.fromRGB(255, 95, 86)
+closeControl.BorderSizePixel = 0
+closeControl.Text = ""
+closeControl.ZIndex = 14
+closeControl.Parent = controlsFrame
+
+local closeCornerControl = Instance.new("UICorner")
+closeCornerControl.CornerRadius = UDim.new(1, 0)
+closeCornerControl.Parent = closeControl
+
+local closeStrokeControl = Instance.new("UIStroke")
+closeStrokeControl.Color = Color3.fromRGB(200, 60, 50)
+closeStrokeControl.Thickness = 1
+closeStrokeControl.Transparency = 0.3
+closeStrokeControl.Parent = closeControl
+
+local closeIcon = Instance.new("TextLabel")
+closeIcon.Name = "Icon"
+closeIcon.Size = UDim2.new(1, 0, 1, 0)
+closeIcon.BackgroundTransparency = 1
+closeIcon.Text = "×"
+closeIcon.TextColor3 = Color3.fromRGB(80, 20, 20)
+closeIcon.TextSize = 10
+closeIcon.Font = Enum.Font.GothamBold
+closeIcon.Visible = false
+closeIcon.ZIndex = 15
+closeIcon.Parent = closeControl
+
+-- Minimize Button (Yellow)
+local minimizeControl = Instance.new("TextButton")
+minimizeControl.Name = "MinimizeControl"
+minimizeControl.Size = UDim2.new(0, 12, 0, 12)
+minimizeControl.Position = UDim2.new(0, 20, 0, 2)
+minimizeControl.BackgroundColor3 = Color3.fromRGB(255, 189, 46)
+minimizeControl.BorderSizePixel = 0
+minimizeControl.Text = ""
+minimizeControl.ZIndex = 14
+minimizeControl.Parent = controlsFrame
+
+local minimizeCornerControl = Instance.new("UICorner")
+minimizeCornerControl.CornerRadius = UDim.new(1, 0)
+minimizeCornerControl.Parent = minimizeControl
+
+local minimizeStrokeControl = Instance.new("UIStroke")
+minimizeStrokeControl.Color = Color3.fromRGB(200, 140, 30)
+minimizeStrokeControl.Thickness = 1
+minimizeStrokeControl.Transparency = 0.3
+minimizeStrokeControl.Parent = minimizeControl
+
+local minimizeIcon = Instance.new("TextLabel")
+minimizeIcon.Name = "Icon"
+minimizeIcon.Size = UDim2.new(1, 0, 1, 0)
+minimizeIcon.BackgroundTransparency = 1
+minimizeIcon.Text = "−"
+minimizeIcon.TextColor3 = Color3.fromRGB(80, 60, 20)
+minimizeIcon.TextSize = 10
+minimizeIcon.Font = Enum.Font.GothamBold
+minimizeIcon.Visible = false
+minimizeIcon.ZIndex = 15
+minimizeIcon.Parent = minimizeControl
+
+-- Expand Button (Green)
+local expandControl = Instance.new("TextButton")
+expandControl.Name = "ExpandControl"
+expandControl.Size = UDim2.new(0, 12, 0, 12)
+expandControl.Position = UDim2.new(0, 40, 0, 2)
+expandControl.BackgroundColor3 = Color3.fromRGB(40, 201, 64)
+expandControl.BorderSizePixel = 0
+expandControl.Text = ""
+expandControl.ZIndex = 14
+expandControl.Parent = controlsFrame
+
+local expandCornerControl = Instance.new("UICorner")
+expandCornerControl.CornerRadius = UDim.new(1, 0)
+expandCornerControl.Parent = expandControl
+
+local expandStrokeControl = Instance.new("UIStroke")
+expandStrokeControl.Color = Color3.fromRGB(30, 160, 50)
+expandStrokeControl.Thickness = 1
+expandStrokeControl.Transparency = 0.3
+expandStrokeControl.Parent = expandControl
+
+local expandIcon = Instance.new("TextLabel")
+expandIcon.Name = "Icon"
+expandIcon.Size = UDim2.new(1, 0, 1, 0)
+expandIcon.BackgroundTransparency = 1
+expandIcon.Text = "⤢"
+expandIcon.TextColor3 = Color3.fromRGB(20, 80, 30)
+expandIcon.TextSize = 9
+expandIcon.Font = Enum.Font.GothamBold
+expandIcon.Visible = false
+expandIcon.ZIndex = 15
+expandIcon.Parent = expandControl
+
+-- Hover effects for controls
+controlsFrame.MouseEnter:Connect(function()
+    closeIcon.Visible = true
+    minimizeIcon.Visible = true
+    expandIcon.Visible = true
+end)
+
+controlsFrame.MouseLeave:Connect(function()
+    closeIcon.Visible = false
+    minimizeIcon.Visible = false
+    expandIcon.Visible = false
+end)
+
+-- Close button functionality
+closeControl.MouseButton1Click:Connect(function()
+    TweenService:Create(mainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), {Size = UDim2.new(0, 0, 0, 0)}):Play()
+    task.wait(0.3)
+    menuVisible = false
+    mainFrame.Visible = false
+    mainFrame.Size = UDim2.new(0, menuWidth, 0, menuHeight)
+end)
+
+closeControl.MouseEnter:Connect(function()
+    TweenService:Create(closeControl, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(255, 120, 110)}):Play()
+end)
+
+closeControl.MouseLeave:Connect(function()
+    TweenService:Create(closeControl, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(255, 95, 86)}):Play()
+end)
+
+-- Minimize button functionality
+minimizeControl.MouseButton1Click:Connect(function()
+    menuVisible = false
+    TweenService:Create(mainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), {Size = UDim2.new(0, 0, 0, 0)}):Play()
+    task.wait(0.3)
+    mainFrame.Visible = false
+    mainFrame.Size = UDim2.new(0, menuWidth, 0, menuHeight)
+end)
+
+minimizeControl.MouseEnter:Connect(function()
+    TweenService:Create(minimizeControl, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(255, 210, 80)}):Play()
+end)
+
+minimizeControl.MouseLeave:Connect(function()
+    TweenService:Create(minimizeControl, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(255, 189, 46)}):Play()
+end)
+
+-- Expand button functionality (toggle between normal and expanded)
+local isExpanded = false
+local normalSize = UDim2.new(0, menuWidth, 0, menuHeight)
+local expandedSize = UDim2.new(0, 800, 0, 600)
+
+expandControl.MouseButton1Click:Connect(function()
+    isExpanded = not isExpanded
+    if isExpanded then
+        local currentPos = mainFrame.Position
+        TweenService:Create(mainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Size = expandedSize,
+            Position = UDim2.new(0.5, -400, 0.5, -300)
+        }):Play()
+    else
+        TweenService:Create(mainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Size = normalSize,
+            Position = UDim2.new(0.5, -menuWidth/2, 0.5, -menuHeight/2)
+        }):Play()
+    end
+end)
+
+expandControl.MouseEnter:Connect(function()
+    TweenService:Create(expandControl, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(60, 220, 85)}):Play()
+end)
+
+expandControl.MouseLeave:Connect(function()
+    TweenService:Create(expandControl, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(40, 201, 64)}):Play()
+end)
+
+-- Create scrollable content area
+local scrollFrame = Instance.new("ScrollingFrame")
+scrollFrame.Name = "ScrollFrame"
+scrollFrame.Size = UDim2.new(1, 0, 1, -50) -- Full width, height minus title bar
+scrollFrame.Position = UDim2.new(0, 0, 0, 50) -- Below title bar
+scrollFrame.BackgroundTransparency = 1
+scrollFrame.BorderSizePixel = 0
+scrollFrame.ScrollBarThickness = 8
+scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(138, 43, 226)
+scrollFrame.ScrollBarImageTransparency = 0.3
+scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 500) -- Will be updated dynamically
+scrollFrame.Parent = mainFrame
+scrollFrame.ZIndex = 11
+
+-- Content container inside scroll frame
+local contentFrame = Instance.new("Frame")
+contentFrame.Name = "ContentFrame"
+contentFrame.Size = UDim2.new(1, -24, 0, 500) -- Width minus scrollbar space
+contentFrame.Position = UDim2.new(0, 12, 0, 8)
+contentFrame.BackgroundTransparency = 1
+contentFrame.Parent = scrollFrame
+
+-- Make entire menu draggable with left click (from title bar)
+local dragging = false
+local dragStart = nil
+local startPos = nil
+local dragConnection = nil
+
+-- Make title bar draggable (always works)
+titleBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = UserInputService:GetMouseLocation()
+        startPos = mainFrame.Position
+        
+        -- Disconnect previous connection if exists
+        if dragConnection then
+            dragConnection:Disconnect()
+        end
+        
+        -- Update position continuously while dragging
+        dragConnection = RunService.RenderStepped:Connect(function()
+            if dragging then
+                local mousePos = UserInputService:GetMouseLocation()
+                local delta = mousePos - dragStart
+                
+                mainFrame.Position = UDim2.new(
+                    startPos.X.Scale,
+                    startPos.X.Offset + delta.X,
+                    startPos.Y.Scale,
+                    startPos.Y.Offset + delta.Y
+                )
+            else
+                if dragConnection then
+                    dragConnection:Disconnect()
+                    dragConnection = nil
+                end
+            end
+        end)
+    end
+end)
+
+-- Global input ended for safety
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
+
+-- Function to update scroll canvas size based on content
+local function updateScrollSize()
+    local totalHeight = 0
+    for _, child in ipairs(contentFrame:GetChildren()) do
+        if child:IsA("Frame") and child.Visible then
+            local bottom = child.Position.Y.Offset + child.Size.Y.Offset
+            if bottom > totalHeight then
+                totalHeight = bottom
+            end
+        end
+    end
+    totalHeight = totalHeight + 20 -- Add padding at bottom
+    contentFrame.Size = UDim2.new(1, -12, 0, totalHeight)
+    scrollFrame.CanvasSize = UDim2.new(0, 0, 0, totalHeight)
+end
+
+-- Modern 2-column toggle creation function
+local function createToggle(name, emoji, row, column, settingKey)
+    local columnWidth = 295 -- Fixed width for each column
+    local xPos = column == 1 and 0 or (columnWidth + 10)
+    local yPos = (row - 1) * 40
+    
+    local toggleFrame = Instance.new("Frame")
+    toggleFrame.Name = name .. "Toggle"
+    toggleFrame.Size = UDim2.new(0, columnWidth, 0, 34)
+    toggleFrame.Position = UDim2.new(0, xPos, 0, yPos)
+    toggleFrame.BackgroundColor3 = Color3.fromRGB(25, 18, 35)
+    toggleFrame.BorderSizePixel = 0
+    toggleFrame.Parent = contentFrame
+    toggleFrame.ZIndex = 11
+    
+    local toggleCorner = Instance.new("UICorner")
+    toggleCorner.CornerRadius = UDim.new(0, 10)
+    toggleCorner.Parent = toggleFrame
+    
+    local toggleStroke = Instance.new("UIStroke")
+    toggleStroke.Color = Color3.fromRGB(138, 43, 226)
+    toggleStroke.Thickness = 1.5
+    toggleStroke.Transparency = 0.6
+    toggleStroke.Parent = toggleFrame
+    
+    local toggleGradient = Instance.new("UIGradient")
+    toggleGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 22, 40)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 16, 32))
+    })
+    toggleGradient.Rotation = 45
+    toggleGradient.Parent = toggleFrame
+    
+    local label = Instance.new("TextLabel")
+    label.Name = "Label"
+    label.Size = UDim2.new(1, -55, 1, 0)
+    label.Position = UDim2.new(0, 10, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = emoji .. " " .. name
+    label.TextColor3 = Color3.fromRGB(240, 240, 250)
+    label.TextSize = 12
+    label.Font = Enum.Font.GothamBold
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.ZIndex = 12
+    label.Parent = toggleFrame
+    
+    local toggleButton = Instance.new("TextButton")
+    toggleButton.Name = "ToggleButton"
+    toggleButton.Size = UDim2.new(0, 40, 0, 18)
+    toggleButton.Position = UDim2.new(1, -48, 0, 8)
+    toggleButton.BackgroundColor3 = Settings[settingKey] and Color3.fromRGB(138, 43, 226) or Color3.fromRGB(45, 35, 55)
+    toggleButton.BorderSizePixel = 0
+    toggleButton.Text = ""
+    toggleButton.ZIndex = 12
+    toggleButton.Parent = toggleFrame
+    
+    local toggleButtonCorner = Instance.new("UICorner")
+    toggleButtonCorner.CornerRadius = UDim.new(1, 0)
+    toggleButtonCorner.Parent = toggleButton
+    
+    local toggleButtonStroke = Instance.new("UIStroke")
+    toggleButtonStroke.Color = Settings[settingKey] and Color3.fromRGB(180, 100, 255) or Color3.fromRGB(60, 50, 70)
+    toggleButtonStroke.Thickness = 1
+    toggleButtonStroke.Transparency = 0.5
+    toggleButtonStroke.Parent = toggleButton
+    
+    local toggleDot = Instance.new("Frame")
+    toggleDot.Name = "Dot"
+    toggleDot.Size = UDim2.new(0, 14, 0, 14)
+    toggleDot.Position = Settings[settingKey] and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)
+    toggleDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    toggleDot.BorderSizePixel = 0
+    toggleDot.ZIndex = 13
+    toggleDot.Parent = toggleButton
+    
+    local dotCorner = Instance.new("UICorner")
+    dotCorner.CornerRadius = UDim.new(1, 0)
+    dotCorner.Parent = toggleDot
+    
+    local dotShadow = Instance.new("UIStroke")
+    dotShadow.Color = Color3.fromRGB(0, 0, 0)
+    dotShadow.Thickness = 1
+    dotShadow.Transparency = 0.7
+    dotShadow.Parent = toggleDot
+    
+    toggleButton.MouseEnter:Connect(function()
+        TweenService:Create(toggleFrame, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(35, 25, 45)}):Play()
+        TweenService:Create(toggleStroke, TweenInfo.new(0.2), {Transparency = 0.3}):Play()
+    end)
+    
+    toggleButton.MouseLeave:Connect(function()
+        TweenService:Create(toggleFrame, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(25, 18, 35)}):Play()
+        TweenService:Create(toggleStroke, TweenInfo.new(0.2), {Transparency = 0.6}):Play()
+    end)
+    
+    toggleButton.MouseButton1Click:Connect(function()
+        Settings[settingKey] = not Settings[settingKey]
+        local newColor = Settings[settingKey] and Color3.fromRGB(138, 43, 226) or Color3.fromRGB(45, 35, 55)
+        local newStrokeColor = Settings[settingKey] and Color3.fromRGB(180, 100, 255) or Color3.fromRGB(60, 50, 70)
+        local newPos = Settings[settingKey] and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)
+        
+        TweenService:Create(toggleButton, TweenInfo.new(0.15), {BackgroundColor3 = newColor}):Play()
+        TweenService:Create(toggleButtonStroke, TweenInfo.new(0.15), {Color = newStrokeColor}):Play()
+        TweenService:Create(toggleDot, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = newPos}):Play()
+        
+        -- Show/hide jump boost input
+        if settingKey == "JumpBoost" then
+            local jumpFrame = contentFrame:FindFirstChild("JumpBoostInput")
+            if jumpFrame then
+                jumpFrame.Visible = Settings.JumpBoost
+                task.wait(0.1)
+                updateScrollSize()
+            end
+        end
+        
+        -- Show/hide ghost movement input
+        if settingKey == "GhostMovement" then
+            local ghostFrame = contentFrame:FindFirstChild("GhostMovementInput")
+            if ghostFrame then
+                ghostFrame.Visible = Settings.GhostMovement
+                task.wait(0.1)
+                updateScrollSize()
+            end
+        end
+    end)
+    
+    return toggleFrame
+end
+
+-- Create toggles in 2-column grid layout
+createToggle("Dash TP", "⚡", 1, 1, "DashTP")
+createToggle("God Mode", "🛡️", 1, 2, "GodMode")
+createToggle("Noclip", "👻", 2, 1, "Noclip")
+createToggle("Obito Movement", "🌀", 2, 2, "ObitoUchiha")
+createToggle("Jump Boost", "🚀", 3, 1, "JumpBoost")
+createToggle("Head TP", "🎯", 3, 2, "HeadTP")
+createToggle("Ghost Movement", "👻", 4, 1, "GhostMovement")
+createToggle("Ghost Fly", "🕊️", 4, 2, "GhostFly")
+createToggle("Ball Magnet", "🏈", 5, 1, "BallMagnet")
+
+-- Jump Boost Number Input (positioned below row 3)
+local jumpBoostFrame = Instance.new("Frame")
+jumpBoostFrame.Name = "JumpBoostInput"
+jumpBoostFrame.Size = UDim2.new(0, 295, 0, 28)
+jumpBoostFrame.Position = UDim2.new(0, 0, 0, 126) -- Below row 3, column 1
+jumpBoostFrame.BackgroundColor3 = Color3.fromRGB(25, 18, 35)
+jumpBoostFrame.BorderSizePixel = 0
+jumpBoostFrame.Visible = Settings.JumpBoost
+jumpBoostFrame.Parent = contentFrame
+jumpBoostFrame.ZIndex = 11
+
+local jumpInputCorner = Instance.new("UICorner")
+jumpInputCorner.CornerRadius = UDim.new(0, 10)
+jumpInputCorner.Parent = jumpBoostFrame
+
+local jumpInputStroke = Instance.new("UIStroke")
+jumpInputStroke.Color = Color3.fromRGB(138, 43, 226)
+jumpInputStroke.Thickness = 1.5
+jumpInputStroke.Transparency = 0.6
+jumpInputStroke.Parent = jumpBoostFrame
+
+local jumpBoostLabel = Instance.new("TextLabel")
+jumpBoostLabel.Name = "Label"
+jumpBoostLabel.Size = UDim2.new(0, 110, 1, 0)
+jumpBoostLabel.Position = UDim2.new(0, 10, 0, 0)
+jumpBoostLabel.BackgroundTransparency = 1
+jumpBoostLabel.Text = "Boost Amount:"
+jumpBoostLabel.TextColor3 = Color3.fromRGB(220, 220, 230)
+jumpBoostLabel.TextSize = 11
+jumpBoostLabel.Font = Enum.Font.GothamBold
+jumpBoostLabel.TextXAlignment = Enum.TextXAlignment.Left
+jumpBoostLabel.ZIndex = 12
+jumpBoostLabel.Parent = jumpBoostFrame
+
+local jumpBoostInput = Instance.new("TextBox")
+jumpBoostInput.Name = "Input"
+jumpBoostInput.Size = UDim2.new(0, 70, 0, 22)
+jumpBoostInput.Position = UDim2.new(1, -76, 0, 3)
+jumpBoostInput.BackgroundColor3 = Color3.fromRGB(35, 25, 45)
+jumpBoostInput.BorderSizePixel = 0
+jumpBoostInput.Text = tostring(JumpBoostAmount)
+jumpBoostInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+jumpBoostInput.TextSize = 13
+jumpBoostInput.Font = Enum.Font.GothamBold
+jumpBoostInput.PlaceholderText = "50"
+jumpBoostInput.PlaceholderColor3 = Color3.fromRGB(120, 120, 120)
+jumpBoostInput.ClearTextOnFocus = false
+jumpBoostInput.ZIndex = 12
+jumpBoostInput.Parent = jumpBoostFrame
+
+local inputCorner = Instance.new("UICorner")
+inputCorner.CornerRadius = UDim.new(0, 8)
+inputCorner.Parent = jumpBoostInput
+
+local inputStroke = Instance.new("UIStroke")
+inputStroke.Color = Color3.fromRGB(138, 43, 226)
+inputStroke.Thickness = 1.5
+inputStroke.Transparency = 0.4
+inputStroke.Parent = jumpBoostInput
+
+jumpBoostInput.FocusLost:Connect(function(enterPressed)
+    local num = tonumber(jumpBoostInput.Text)
+    if num and num > 0 then
+        JumpBoostAmount = math.floor(num)
+        jumpBoostInput.Text = tostring(JumpBoostAmount)
+    else
+        jumpBoostInput.Text = tostring(JumpBoostAmount)
+    end
+end)
+
+-- Ghost Movement Configurable Input (positioned below row 4)
+local ghostMovementFrame = Instance.new("Frame")
+ghostMovementFrame.Name = "GhostMovementInput"
+ghostMovementFrame.Size = UDim2.new(0, 600, 0, 28)
+ghostMovementFrame.Position = UDim2.new(0, 0, 0, 200) -- Below row 4
+ghostMovementFrame.BackgroundColor3 = Color3.fromRGB(25, 18, 35)
+ghostMovementFrame.BorderSizePixel = 0
+ghostMovementFrame.Visible = Settings.GhostMovement
+ghostMovementFrame.Parent = contentFrame
+ghostMovementFrame.ZIndex = 11
+
+local ghostInputCorner = Instance.new("UICorner")
+ghostInputCorner.CornerRadius = UDim.new(0, 10)
+ghostInputCorner.Parent = ghostMovementFrame
+
+local ghostInputStroke = Instance.new("UIStroke")
+ghostInputStroke.Color = Color3.fromRGB(138, 43, 226)
+ghostInputStroke.Thickness = 1.5
+ghostInputStroke.Transparency = 0.6
+ghostInputStroke.Parent = ghostMovementFrame
+
+local ghostMovementLabel = Instance.new("TextLabel")
+ghostMovementLabel.Name = "Label"
+ghostMovementLabel.Size = UDim2.new(0, 50, 1, 0)
+ghostMovementLabel.Position = UDim2.new(0, 10, 0, 0)
+ghostMovementLabel.BackgroundTransparency = 1
+ghostMovementLabel.Text = "Boost:"
+ghostMovementLabel.TextColor3 = Color3.fromRGB(220, 220, 230)
+ghostMovementLabel.TextSize = 11
+ghostMovementLabel.Font = Enum.Font.GothamBold
+ghostMovementLabel.TextXAlignment = Enum.TextXAlignment.Left
+ghostMovementLabel.ZIndex = 12
+ghostMovementLabel.Parent = ghostMovementFrame
+
+local ghostBoostInput = Instance.new("TextBox")
+ghostBoostInput.Name = "BoostInput"
+ghostBoostInput.Size = UDim2.new(0, 60, 0, 22)
+ghostBoostInput.Position = UDim2.new(0, 65, 0, 3)
+ghostBoostInput.BackgroundColor3 = Color3.fromRGB(35, 25, 45)
+ghostBoostInput.BorderSizePixel = 0
+ghostBoostInput.Text = tostring(GhostBoostAmount)
+ghostBoostInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+ghostBoostInput.TextSize = 13
+ghostBoostInput.Font = Enum.Font.GothamBold
+ghostBoostInput.PlaceholderText = "3"
+ghostBoostInput.PlaceholderColor3 = Color3.fromRGB(120, 120, 120)
+ghostBoostInput.ClearTextOnFocus = false
+ghostBoostInput.ZIndex = 12
+ghostBoostInput.Parent = ghostMovementFrame
+
+local ghostBoostCorner = Instance.new("UICorner")
+ghostBoostCorner.CornerRadius = UDim.new(0, 8)
+ghostBoostCorner.Parent = ghostBoostInput
+
+local ghostBoostStroke = Instance.new("UIStroke")
+ghostBoostStroke.Color = Color3.fromRGB(138, 43, 226)
+ghostBoostStroke.Thickness = 1.5
+ghostBoostStroke.Transparency = 0.4
+ghostBoostStroke.Parent = ghostBoostInput
+
+local ghostHeightLabel = Instance.new("TextLabel")
+ghostHeightLabel.Name = "HeightLabel"
+ghostHeightLabel.Size = UDim2.new(0, 50, 1, 0)
+ghostHeightLabel.Position = UDim2.new(0.5, 5, 0, 0)
+ghostHeightLabel.BackgroundTransparency = 1
+ghostHeightLabel.Text = "Height:"
+ghostHeightLabel.TextColor3 = Color3.fromRGB(220, 220, 230)
+ghostHeightLabel.TextSize = 11
+ghostHeightLabel.Font = Enum.Font.GothamBold
+ghostHeightLabel.TextXAlignment = Enum.TextXAlignment.Left
+ghostHeightLabel.ZIndex = 12
+ghostHeightLabel.Parent = ghostMovementFrame
+
+local ghostHeightInput = Instance.new("TextBox")
+ghostHeightInput.Name = "HeightInput"
+ghostHeightInput.Size = UDim2.new(0, 60, 0, 22)
+ghostHeightInput.Position = UDim2.new(1, -68, 0, 3)
+ghostHeightInput.BackgroundColor3 = Color3.fromRGB(35, 25, 45)
+ghostHeightInput.BorderSizePixel = 0
+ghostHeightInput.Text = tostring(GhostFloatHeight)
+ghostHeightInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+ghostHeightInput.TextSize = 13
+ghostHeightInput.Font = Enum.Font.GothamBold
+ghostHeightInput.PlaceholderText = "3.5"
+ghostHeightInput.PlaceholderColor3 = Color3.fromRGB(120, 120, 120)
+ghostHeightInput.ClearTextOnFocus = false
+ghostHeightInput.ZIndex = 12
+ghostHeightInput.Parent = ghostMovementFrame
+
+local ghostHeightCorner = Instance.new("UICorner")
+ghostHeightCorner.CornerRadius = UDim.new(0, 8)
+ghostHeightCorner.Parent = ghostHeightInput
+
+local ghostHeightStroke = Instance.new("UIStroke")
+ghostHeightStroke.Color = Color3.fromRGB(138, 43, 226)
+ghostHeightStroke.Thickness = 1.5
+ghostHeightStroke.Transparency = 0.4
+ghostHeightStroke.Parent = ghostHeightInput
+
+ghostBoostInput.FocusLost:Connect(function(enterPressed)
+    local num = tonumber(ghostBoostInput.Text)
+    if num and num > 0 then
+        GhostBoostAmount = math.max(1, math.min(10, num))
+        ghostBoostInput.Text = tostring(GhostBoostAmount)
+    else
+        ghostBoostInput.Text = tostring(GhostBoostAmount)
+    end
+end)
+
+ghostHeightInput.FocusLost:Connect(function(enterPressed)
+    local num = tonumber(ghostHeightInput.Text)
+    if num and num > 0 then
+        GhostFloatHeight = math.max(1, math.min(10, num))
+        ghostHeightInput.Text = tostring(GhostFloatHeight)
+    else
+        ghostHeightInput.Text = tostring(GhostFloatHeight)
+    end
+end)
+
+-- Keybind Configuration UI
+local function getKeybindName(keybind)
+    if type(keybind) == "EnumItem" then
+        if keybind.EnumType.Name == "KeyCode" then
+            return keybind.Name
+        elseif keybind.EnumType.Name == "UserInputType" then
+            if keybind == Enum.UserInputType.MouseButton1 then return "Mouse1"
+            elseif keybind == Enum.UserInputType.MouseButton2 then return "Mouse2"
+            elseif keybind == Enum.UserInputType.MouseButton3 then return "Mouse3"
+            end
+        end
+    end
+    return tostring(keybind):gsub("Enum.KeyCode.", "")
+end
+
+-- Create section divider
+local function createSectionDivider(text, yPos)
+    local dividerFrame = Instance.new("Frame")
+    dividerFrame.Name = text .. "Divider"
+    dividerFrame.Size = UDim2.new(0, 600, 0, 22)
+    dividerFrame.Position = UDim2.new(0, 0, 0, yPos)
+    dividerFrame.BackgroundTransparency = 1
+    dividerFrame.Parent = contentFrame
+    dividerFrame.ZIndex = 11
+    
+    local dividerLabel = Instance.new("TextLabel")
+    dividerLabel.Size = UDim2.new(1, 0, 1, 0)
+    dividerLabel.Position = UDim2.new(0, 0, 0, 0)
+    dividerLabel.BackgroundTransparency = 1
+    dividerLabel.Text = "━━  " .. text .. "  ━━"
+    dividerLabel.TextColor3 = Color3.fromRGB(138, 43, 226)
+    dividerLabel.TextSize = 12
+    dividerLabel.Font = Enum.Font.GothamBold
+    dividerLabel.TextXAlignment = Enum.TextXAlignment.Center
+    dividerLabel.ZIndex = 12
+    dividerLabel.Parent = dividerFrame
+    
+    return dividerFrame
+end
+
+local function createKeybindButton(name, row, column, keybindName)
+    local columnWidth = 295 -- Fixed width for each column
+    local xPos = column == 1 and 0 or (columnWidth + 10)
+    local yPos = row
+    
+    local keybindFrame = Instance.new("Frame")
+    keybindFrame.Name = name .. "Keybind"
+    keybindFrame.Size = UDim2.new(0, columnWidth, 0, 26)
+    keybindFrame.Position = UDim2.new(0, xPos, 0, yPos)
+    keybindFrame.BackgroundColor3 = Color3.fromRGB(25, 18, 35)
+    keybindFrame.BorderSizePixel = 0
+    keybindFrame.Parent = contentFrame
+    keybindFrame.ZIndex = 11
+    
+    local keybindFrameCorner = Instance.new("UICorner")
+    keybindFrameCorner.CornerRadius = UDim.new(0, 8)
+    keybindFrameCorner.Parent = keybindFrame
+    
+    local keybindFrameStroke = Instance.new("UIStroke")
+    keybindFrameStroke.Color = Color3.fromRGB(138, 43, 226)
+    keybindFrameStroke.Thickness = 1.5
+    keybindFrameStroke.Transparency = 0.7
+    keybindFrameStroke.Parent = keybindFrame
+    
+    local label = Instance.new("TextLabel")
+    label.Name = "Label"
+    label.Size = UDim2.new(0.5, -10, 1, 0)
+    label.Position = UDim2.new(0, 8, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = name
+    label.TextColor3 = Color3.fromRGB(220, 220, 230)
+    label.TextSize = 11
+    label.Font = Enum.Font.GothamBold
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.ZIndex = 12
+    label.Parent = keybindFrame
+    
+    local keybindButton = Instance.new("TextButton")
+    keybindButton.Name = "KeybindButton"
+    keybindButton.Size = UDim2.new(0, 55, 0, 20)
+    keybindButton.Position = UDim2.new(1, -60, 0, 3)
+    keybindButton.BackgroundColor3 = Color3.fromRGB(35, 25, 45)
+    keybindButton.BorderSizePixel = 0
+    keybindButton.Text = getKeybindName(Keybinds[keybindName])
+    keybindButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    keybindButton.TextSize = 10
+    keybindButton.Font = Enum.Font.GothamBold
+    keybindButton.ZIndex = 12
+    keybindButton.Parent = keybindFrame
+    
+    local keybindCorner = Instance.new("UICorner")
+    keybindCorner.CornerRadius = UDim.new(0, 6)
+    keybindCorner.Parent = keybindButton
+    
+    local keybindButtonStroke = Instance.new("UIStroke")
+    keybindButtonStroke.Color = Color3.fromRGB(138, 43, 226)
+    keybindButtonStroke.Thickness = 1.5
+    keybindButtonStroke.Transparency = 0.4
+    keybindButtonStroke.Parent = keybindButton
+    
+    local waitingForInput = false
+    
+    keybindButton.MouseButton1Click:Connect(function()
+        if waitingForInput then return end
+        
+        waitingForInput = true
+        keybindButton.Text = "..."
+        keybindButton.BackgroundColor3 = Color3.fromRGB(138, 43, 226)
+        
+        local connection
+        connection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+            if gameProcessed then return end
+            
+            local newKeybind = nil
+            
+            if input.KeyCode ~= Enum.KeyCode.Unknown then
+                newKeybind = input.KeyCode
+            elseif input.UserInputType == Enum.UserInputType.MouseButton1 or 
+                   input.UserInputType == Enum.UserInputType.MouseButton2 or
+                   input.UserInputType == Enum.UserInputType.MouseButton3 then
+                newKeybind = input.UserInputType
+            end
+            
+            if newKeybind then
+                Keybinds[keybindName] = newKeybind
+                keybindButton.Text = getKeybindName(newKeybind)
+                keybindButton.BackgroundColor3 = Color3.fromRGB(35, 25, 45)
+                waitingForInput = false
+                connection:Disconnect()
+            end
+        end)
+        
+        -- Cancel after 5 seconds
+        task.wait(5)
+        if waitingForInput then
+            waitingForInput = false
+            keybindButton.Text = getKeybindName(Keybinds[keybindName])
+            keybindButton.BackgroundColor3 = Color3.fromRGB(35, 25, 45)
+            connection:Disconnect()
+        end
+    end)
+    
+    keybindButton.MouseEnter:Connect(function()
+        if not waitingForInput then
+            TweenService:Create(keybindButton, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(50, 40, 60)}):Play()
+        end
+    end)
+    
+    keybindButton.MouseLeave:Connect(function()
+        if not waitingForInput then
+            TweenService:Create(keybindButton, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(35, 25, 45)}):Play()
+        end
+    end)
+    
+    return keybindFrame
+end
+
+-- Keybinds Section
+createSectionDivider("KEYBINDS", 238)
+
+createKeybindButton("Dash TP", 266, 1, "DashTP")
+createKeybindButton("Obito", 266, 2, "ObitoUchiha")
+createKeybindButton("Head TP", 298, 1, "HeadTP")
+createKeybindButton("Ghost Move", 298, 2, "GhostMovement")
+createKeybindButton("Ball Magnet", 330, 1, "BallMagnet")
+
+-- Close Button
+local closeButton = Instance.new("TextButton")
+closeButton.Name = "CloseButton"
+closeButton.Size = UDim2.new(0, 600, 0, 32)
+closeButton.Position = UDim2.new(0, 0, 0, 366)
+closeButton.BackgroundColor3 = Color3.fromRGB(138, 43, 226)
+closeButton.BorderSizePixel = 0
+closeButton.Text = "✕  CLOSE MENU"
+closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeButton.TextSize = 13
+closeButton.Font = Enum.Font.GothamBold
+closeButton.ZIndex = 11
+closeButton.Parent = contentFrame
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 10)
+closeCorner.Parent = closeButton
+
+local closeStroke = Instance.new("UIStroke")
+closeStroke.Color = Color3.fromRGB(180, 100, 255)
+closeStroke.Thickness = 2
+closeStroke.Transparency = 0.5
+closeStroke.Parent = closeButton
+
+local closeGradient = Instance.new("UIGradient")
+closeGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(158, 63, 246)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(138, 43, 226))
+})
+closeGradient.Rotation = 90
+closeGradient.Parent = closeButton
+
+closeButton.MouseEnter:Connect(function()
+    TweenService:Create(closeButton, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(158, 63, 246)}):Play()
+    TweenService:Create(closeStroke, TweenInfo.new(0.2), {Transparency = 0.2}):Play()
+end)
+
+closeButton.MouseLeave:Connect(function()
+    TweenService:Create(closeButton, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(138, 43, 226)}):Play()
+    TweenService:Create(closeStroke, TweenInfo.new(0.2), {Transparency = 0.5}):Play()
+end)
+
+closeButton.MouseButton1Click:Connect(function()
+    TweenService:Create(closeButton, TweenInfo.new(0.1), {Size = UDim2.new(1, -16, 0, 30)}):Play()
+    task.wait(0.1)
+    TweenService:Create(mainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), {Size = UDim2.new(0, 0, 0, 0)}):Play()
+    task.wait(0.3)
+    menuVisible = false
+    mainFrame.Visible = false
+    mainFrame.Size = UDim2.new(0, menuWidth, 0, menuHeight)
+    closeButton.Size = UDim2.new(1, -16, 0, 32)
+end)
+
+-- Update scroll size after creating all elements
+task.wait(0.1)
+updateScrollSize()
+
+-- Update scroll size when jump boost visibility changes
+task.wait(0.2)
+local originalJumpBoostToggle = contentFrame:FindFirstChild("JumpBoostToggle")
+if originalJumpBoostToggle then
+    originalJumpBoostToggle:GetPropertyChangedSignal("Visible"):Connect(updateScrollSize)
+end
+
+-- INSERT KEY TOGGLE MENU
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.Insert then
+        menuVisible = not menuVisible
+        if menuVisible then
+            mainFrame.Size = UDim2.new(0, 0, 0, 0)
+            mainFrame.Visible = true
+            TweenService:Create(mainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = UDim2.new(0, menuWidth, 0, menuHeight)}):Play()
+        else
+            TweenService:Create(mainFrame, TweenInfo.new(0.2), {Size = UDim2.new(0, 0, 0, 0)}):Play()
+            task.wait(0.2)
+            mainFrame.Visible = false
+            mainFrame.Size = UDim2.new(0, menuWidth, 0, menuHeight)
+        end
+    end
+end)
+
+-- ==================== FEATURES ====================
+
+-- Helper function to check if input matches keybind
+local function isKeybind(input, keybind)
+    if type(keybind) == "EnumItem" then
+        if keybind.EnumType.Name == "KeyCode" then
+            return input.KeyCode == keybind
+        elseif keybind.EnumType.Name == "UserInputType" then
+            return input.UserInputType == keybind
+        end
+    end
+    return input.KeyCode == keybind
+end
+
+-- DASH TP (hold/spam with configurable keybind)
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if isKeybind(input, Keybinds.DashTP) and Settings.DashTP then
+        dashing = true
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if isKeybind(input, Keybinds.DashTP) then
+        dashing = false
+    end
+end)
+
+-- GHOST MOVEMENT TOGGLE
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if isKeybind(input, Keybinds.GhostMovement) then
+        Settings.GhostMovement = not Settings.GhostMovement
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    
+    local hrp = char.HumanoidRootPart
+    
+    -- T DASH TP: 10 studs front (zero snap)
+    if dashing and Settings.DashTP then
+        local now = tick()
+        if now - lastDash > dashCooldown then
+            local frontPos = hrp.Position + hrp.CFrame.LookVector * DASH_DIST
+            hrp.CFrame = CFrame.new(frontPos, frontPos + hrp.CFrame.LookVector)
+            hrp.AssemblyLinearVelocity = Vector3.new(0,0,0)
+            hrp.AssemblyAngularVelocity = Vector3.new(0,0,0)
+            pcall(function() hrp:SetNetworkOwner(LocalPlayer) end)
+            lastDash = now
+        end
+    end
+end)
+
+-- GOD MODE
+LocalPlayer.CharacterAdded:Connect(function(char)
+    task.wait(0.5)
+    if Settings.GodMode then
+    local hum = char:WaitForChild("Humanoid")
+    hum.MaxHealth = math.huge
+    hum.Health = math.huge
+    end
+end)
+
+-- NOCLIP
+RunService.Stepped:Connect(function()
+    if Settings.Noclip then
+        local char = LocalPlayer.Character
+        if char then
+    for _, part in pairs(char:GetDescendants()) do
+                if part:IsA("BasePart") and part.CanCollide then
+            part.CanCollide = false
+        end
+    end
+        end
+    end
+end)
+
+-- JUMP BOOST (Using CFrame for undetectable bunny hop jumps)
+UserInputService.JumpRequest:Connect(function()
+    if not Settings.JumpBoost then return end
+    
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    
+    local hrp = char.HumanoidRootPart
+    local currentCFrame = hrp.CFrame
+    local boostAmount = JumpBoostAmount / 3 -- Convert to studs
+    
+    -- Apply immediate boost for natural bunny hop feel
+    spawn(function()
+        local startPos = hrp.Position
+        local duration = 0.08
+        local startTime = tick()
+        
+        while tick() - startTime < duration do
+            if not Settings.JumpBoost or not hrp.Parent then break end
+            
+            local elapsed = tick() - startTime
+            local progress = math.min(elapsed / duration, 1)
+            
+            -- Strong boost at start, fading quickly
+            local boostStrength = (1 - progress)^2
+            
+            local currentPos = hrp.Position
+            local boostY = boostAmount * boostStrength * 0.15
+            local newPos = currentPos + Vector3.new(0, boostY, 0)
+            
+            hrp.CFrame = CFrame.new(newPos, newPos + currentCFrame.LookVector)
+            
+            task.wait()
+        end
+        
+        pcall(function() hrp:SetNetworkOwner(LocalPlayer) end)
+    end)
+end)
+
+-- OBITO UCHIHA MOVEMENT (Spin like beyblade/sphere - toggle on/off with keybind)
+local obitoSpinning = false
+local activeSpinConnection = nil
+local spinStartTime = 0
+
+-- Reset on character respawn
+LocalPlayer.CharacterAdded:Connect(function()
+    if activeSpinConnection then
+        activeSpinConnection:Disconnect()
+        activeSpinConnection = nil
+    end
+    obitoSpinning = false
+end)
+
+-- Detect keybind press to toggle Obito spinning
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    
+    if isKeybind(input, Keybinds.ObitoUchiha) and Settings.ObitoUchiha then
+        obitoSpinning = not obitoSpinning
+        
+        if obitoSpinning then
+            -- Start spinning
+            spinStartTime = tick()
+            
+            -- Disconnect any existing connection first
+            if activeSpinConnection then
+                activeSpinConnection:Disconnect()
+            end
+            
+            -- Start spinning continuously
+            activeSpinConnection = RunService.RenderStepped:Connect(function()
+                if not Settings.ObitoUchiha or not obitoSpinning then
+                    activeSpinConnection:Disconnect()
+                    activeSpinConnection = nil
+                    return
+                end
+                
+                local char = LocalPlayer.Character
+                if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+                
+                local hrp = char.HumanoidRootPart
+                local elapsed = tick() - spinStartTime
+                
+                -- Rotate EXTREMELY fast like a beyblade - 50 rotations per second!
+                local rotationsPerSecond = 50
+                local totalDegrees = elapsed * rotationsPerSecond * 360
+                
+                -- Rotate on all 3 axes with different speeds for beyblade/sphere effect
+                local rotationX = totalDegrees * 1.0
+                local rotationY = totalDegrees * 2.0
+                local rotationZ = totalDegrees * 1.5
+                
+                -- Get current position (allow movement while spinning)
+                local currentPos = hrp.Position
+                
+                -- Create dramatic beyblade/sphere spinning effect
+                hrp.CFrame = CFrame.new(currentPos) * 
+                    CFrame.Angles(
+                        math.rad(rotationX),
+                        math.rad(rotationY),
+                        math.rad(rotationZ)
+                    )
+            end)
+        else
+            -- Stop spinning
+            if activeSpinConnection then
+                activeSpinConnection:Disconnect()
+                activeSpinConnection = nil
+            end
+        end
+    end
+end)
+
+-- Clean up when disabled
+RunService.Heartbeat:Connect(function()
+    if not Settings.ObitoUchiha then
+        obitoSpinning = false
+        if activeSpinConnection then
+            activeSpinConnection:Disconnect()
+            activeSpinConnection = nil
+        end
+    end
+end)
+
+-- HEAD TP (Red circle turns green on target, teleport to head with keybind)
+local targetCircle = nil
+local targetCharacter = nil
+local headTPScreenGui = nil
+local isStuckToHead = false
+local stuckTarget = nil
+local stuckConnection = nil
+
+-- Create target circle UI
+local function createTargetCircle()
+    if headTPScreenGui then return end
+    
+    headTPScreenGui = Instance.new("ScreenGui")
+    headTPScreenGui.Name = "HeadTPCircle"
+    headTPScreenGui.ResetOnSpawn = false
+    headTPScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    headTPScreenGui.DisplayOrder = 999
+    headTPScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    
+    targetCircle = Instance.new("Frame")
+    targetCircle.Name = "TargetCircle"
+    targetCircle.Size = UDim2.new(0, 50, 0, 50)
+    targetCircle.Position = UDim2.new(0.5, -25, 0.5, -25)
+    targetCircle.BackgroundTransparency = 0.5
+    targetCircle.BackgroundColor3 = Color3.fromRGB(255, 0, 0) -- Red by default
+    targetCircle.BorderSizePixel = 0
+    targetCircle.Visible = false
+    targetCircle.ZIndex = 1000
+    targetCircle.Parent = headTPScreenGui
+    
+    local circleCorner = Instance.new("UICorner")
+    circleCorner.CornerRadius = UDim.new(1, 0) -- Perfect circle
+    circleCorner.Parent = targetCircle
+    
+    local circleStroke = Instance.new("UIStroke")
+    circleStroke.Color = Color3.fromRGB(255, 255, 255)
+    circleStroke.Thickness = 2
+    circleStroke.Transparency = 0.3
+    circleStroke.Parent = targetCircle
+end
+
+-- Function to get character in FOV (field of view detection)
+local function getCharacterUnderMouse()
+    local camera = workspace.CurrentCamera
+    local mouse = LocalPlayer:GetMouse()
+    
+    if not camera then return nil end
+    
+    local viewportSize = camera.ViewportSize
+    local mousePos = Vector2.new(mouse.X, mouse.Y)
+    
+    -- Check all players in FOV
+    local closestCharacter = nil
+    local closestDistance = math.huge
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local char = player.Character
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            local head = char:FindFirstChild("Head")
+            
+            if hrp then
+                -- Check if character is in camera's view (FOV)
+                local characterPos, onScreen = camera:WorldToViewportPoint(hrp.Position)
+                
+                if onScreen then
+                    -- Character is visible in FOV
+                    local screenPos = Vector2.new(characterPos.X, characterPos.Y)
+                    local distanceToMouse = (mousePos - screenPos).Magnitude
+                    
+                    -- Find the closest character to mouse cursor
+                    if distanceToMouse < closestDistance and distanceToMouse < 300 then
+                        closestDistance = distanceToMouse
+                        closestCharacter = char
+                    end
+                end
+            end
+        end
+    end
+    
+    return closestCharacter
+end
+
+-- Update target circle position and color
+local targetUpdateConnection = nil
+
+local function startHeadTP()
+    if not Settings.HeadTP then return end
+    
+    createTargetCircle()
+    targetCircle.Visible = true
+    
+    if targetUpdateConnection then
+        targetUpdateConnection:Disconnect()
+    end
+    
+    targetUpdateConnection = RunService.RenderStepped:Connect(function()
+        if not Settings.HeadTP then
+            if targetCircle then
+                targetCircle.Visible = false
+            end
+            targetCharacter = nil
+            if targetUpdateConnection then
+                targetUpdateConnection:Disconnect()
+                targetUpdateConnection = nil
+            end
+            return
+        end
+        
+        local mouse = LocalPlayer:GetMouse()
+        if targetCircle and mouse then
+            -- Position circle at mouse
+            targetCircle.Position = UDim2.new(0, mouse.X - 25, 0, mouse.Y - 25)
+            
+            -- Check for character under mouse
+            local character = getCharacterUnderMouse()
+            
+            if character then
+                -- Character detected - turn green
+                if targetCharacter ~= character then
+                    targetCharacter = character
+                    targetCircle.BackgroundColor3 = Color3.fromRGB(0, 255, 0) -- Green
+                    TweenService:Create(targetCircle, TweenInfo.new(0.2), {Size = UDim2.new(0, 60, 0, 60)}):Play()
+                end
+                targetCircle.Position = UDim2.new(0, mouse.X - 30, 0, mouse.Y - 30)
+            else
+                -- No character - stay red
+                if targetCharacter then
+                    targetCharacter = nil
+                    targetCircle.BackgroundColor3 = Color3.fromRGB(255, 0, 0) -- Red
+                    TweenService:Create(targetCircle, TweenInfo.new(0.2), {Size = UDim2.new(0, 50, 0, 50)}):Play()
+                end
+                targetCircle.Position = UDim2.new(0, mouse.X - 25, 0, mouse.Y - 25)
+            end
+        end
+    end)
+end
+
+local function stopHeadTP()
+    if targetCircle then
+        targetCircle.Visible = false
+    end
+    targetCharacter = nil
+    
+    -- Stop being stuck when feature is disabled
+    isStuckToHead = false
+    stuckTarget = nil
+    if stuckConnection then
+        stuckConnection:Disconnect()
+        stuckConnection = nil
+    end
+    
+    if targetUpdateConnection then
+        targetUpdateConnection:Disconnect()
+        targetUpdateConnection = nil
+    end
+end
+
+-- Enable/disable HeadTP
+local lastHeadTPState = false
+
+RunService.Heartbeat:Connect(function()
+    if Settings.HeadTP ~= lastHeadTPState then
+        lastHeadTPState = Settings.HeadTP
+        if Settings.HeadTP then
+            startHeadTP()
+        else
+            stopHeadTP()
+        end
+    end
+end)
+
+-- Start/stop being stuck to head when keybind is pressed
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    
+    if isKeybind(input, Keybinds.HeadTP) and Settings.HeadTP then
+        local char = LocalPlayer.Character
+        if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+        
+        -- If already stuck, toggle off
+        if isStuckToHead and stuckTarget then
+            isStuckToHead = false
+            stuckTarget = nil
+            if stuckConnection then
+                stuckConnection:Disconnect()
+                stuckConnection = nil
+            end
+            return
+        end
+        
+        -- If not stuck and we have a target, start being stuck
+        if targetCharacter then
+            local targetHrp = targetCharacter:FindFirstChild("HumanoidRootPart")
+            if not targetHrp then return end
+            
+            -- Start being stuck
+            isStuckToHead = true
+            stuckTarget = targetCharacter
+            
+            -- Disconnect existing connection if any
+            if stuckConnection then
+                stuckConnection:Disconnect()
+            end
+            
+            -- Continuously keep player on target's head (undetectable CFrame method, allows natural jumps)
+            stuckConnection = RunService.RenderStepped:Connect(function()
+                if not Settings.HeadTP or not isStuckToHead or not stuckTarget then
+                    isStuckToHead = false
+                    stuckTarget = nil
+                    if stuckConnection then
+                        stuckConnection:Disconnect()
+                        stuckConnection = nil
+                    end
+                    return
+                end
+                
+                local char = LocalPlayer.Character
+                if not char or not char:FindFirstChild("HumanoidRootPart") then
+                    isStuckToHead = false
+                    stuckTarget = nil
+                    if stuckConnection then
+                        stuckConnection:Disconnect()
+                        stuckConnection = nil
+                    end
+                    return
+                end
+                
+                local hrp = char.HumanoidRootPart
+                local targetHrp = stuckTarget:FindFirstChild("HumanoidRootPart")
+                
+                if not targetHrp or not targetHrp.Parent then
+                    isStuckToHead = false
+                    stuckTarget = nil
+                    if stuckConnection then
+                        stuckConnection:Disconnect()
+                        stuckConnection = nil
+                    end
+                    return
+                end
+                
+                -- Get head or upper body position (continuously updates with target movement)
+                local head = stuckTarget:FindFirstChild("Head")
+                local targetPos = head and head.Position or (targetHrp.Position + Vector3.new(0, 2, 0))
+                
+                -- Base position above their head (slightly above)
+                local baseTeleportPos = targetPos + Vector3.new(0, 3, 0)
+                
+                -- Get current position and velocity
+                local currentPos = hrp.Position
+                local currentVelocity = hrp.AssemblyLinearVelocity
+                
+                -- Calculate horizontal offset from target
+                local horizontalOffset = Vector3.new(
+                    baseTeleportPos.X - currentPos.X,
+                    0,
+                    baseTeleportPos.Z - currentPos.Z
+                )
+                
+                -- Calculate horizontal offset from target
+                local horizontalOffset = Vector3.new(
+                    baseTeleportPos.X - currentPos.X,
+                    0,
+                    baseTeleportPos.Z - currentPos.Z
+                )
+                
+                -- Check if player is jumping or above base
+                local isJumping = currentVelocity.Y > 2
+                local isAboveBase = currentPos.Y >= baseTeleportPos.Y
+                
+                -- Only apply CFrame correction when horizontally misaligned (tracks target movement)
+                -- This allows natural jumping when already aligned
+                if horizontalOffset.Magnitude > 0.1 then
+                    -- Teleport horizontally to target's head, preserve Y for jumping
+                    local teleportPos = Vector3.new(baseTeleportPos.X, currentPos.Y, baseTeleportPos.Z)
+                    hrp.CFrame = CFrame.new(teleportPos, teleportPos + hrp.CFrame.LookVector)
+                    
+                    -- Zero horizontal velocities but preserve Y velocity for natural jumping
+                    hrp.AssemblyLinearVelocity = Vector3.new(0, currentVelocity.Y, 0)
+                    hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                    
+                    -- Set network owner for client-side CFrame manipulation (undetectable)
+                    pcall(function() hrp:SetNetworkOwner(LocalPlayer) end)
+                else
+                    -- Already aligned horizontally - just zero horizontal velocity, preserve vertical
+                    hrp.AssemblyLinearVelocity = Vector3.new(0, currentVelocity.Y, 0)
+                    hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                end
+                
+                -- Only bring back if falling too far below base (not during jumps)
+                if not isJumping and not isAboveBase and currentPos.Y < baseTeleportPos.Y - 1 then
+                    hrp.CFrame = CFrame.new(baseTeleportPos.X, baseTeleportPos.Y, baseTeleportPos.Z)
+                    hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                    hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                    pcall(function() hrp:SetNetworkOwner(LocalPlayer) end)
+                end
+            end)
+        end
+    end
+end)
+
+-- Clean up on character respawn
+LocalPlayer.CharacterAdded:Connect(function()
+    targetCharacter = nil
+    isStuckToHead = false
+    stuckTarget = nil
+    if stuckConnection then
+        stuckConnection:Disconnect()
+        stuckConnection = nil
+    end
+end)
+
+-- GHOST MOVEMENT (CFrame speed boost, floating, triangle leg/arm animations)
+local ghostActive = false
+local ghostAnimationTime = 0
+local legMovementCounter = 0
+
+-- Helper function to get ground height below character
+local function getGroundHeight(position)
+    local rayOrigin = position + Vector3.new(0, 5, 0)
+    local rayDirection = Vector3.new(0, -500, 0)
+    
+    local raycastParams = RaycastParams.new()
+    raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+    local char = LocalPlayer.Character
+    if char then
+        raycastParams.FilterDescendantsInstances = {char}
+    end
+    raycastParams.IgnoreWater = false
+    
+    local raycastResult = workspace:Raycast(rayOrigin, rayDirection, raycastParams)
+    
+    if raycastResult then
+        return raycastResult.Position.Y
+    end
+    
+    -- If raycast fails, try to use the lowest part of the character or just current Y
+    if char then
+        local leftLeg = char:FindFirstChild("Left Leg") or char:FindFirstChild("LeftFoot")
+        if leftLeg then return leftLeg.Position.Y - 1 end
+    end
+    
+    return position.Y - 3 -- Assumed ground
+end
+
+-- Helper function: Orbit Animation (Smoother Ghost Look)
+local function animateOrbit(baseC0, radius, speed, time, phase)
+    -- Circular orbit calculation
+    local rotation = CFrame.Angles(0, time * speed + phase, 0)
+    local offset = Vector3.new(math.cos(time * speed + phase) * radius, math.sin(time * speed * 0.5) * (radius/2), math.sin(time * speed + phase) * radius)
+    return baseC0 * rotation + offset
+end
+
+-- Main Ghost Movement Loop
+RunService.Heartbeat:Connect(function(step) 
+    local char = LocalPlayer.Character
+    if not char then return end
+    
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    local camera = workspace.CurrentCamera
+    
+    if not hrp or not humanoid then return end
+
+    if Settings.GhostMovement then
+        ghostActive = true
+        
+        -- DISABLE GAME ANIMATIONS
+        local animScript = char:FindFirstChild("Animate")
+        if animScript and animScript:IsA("LocalScript") then
+            animScript.Disabled = true
+        end
+        if humanoid then
+            for _, track in pairs(humanoid:GetPlayingAnimationTracks()) do track:Stop() end
+        end
+        
+        -- 1. MOVEMENT
+        local currentPos = hrp.Position
+        local currentCFrame = hrp.CFrame
+        local newPos = currentPos
+        local groundY = getGroundHeight(currentPos)
+        
+        -- Fly Mode vs Hover Mode
+        if Settings.GhostFly then
+            -- Flight Logic: WASD + Space/Ctrl
+            local moveDir = Vector3.zero
+            
+            -- W/S (Forward/Back relative to camera look)
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+                moveDir = moveDir + camera.CFrame.LookVector
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+                moveDir = moveDir - camera.CFrame.LookVector
+            end
+            
+            -- A/D (Left/Right relative to camera right)
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+                moveDir = moveDir + camera.CFrame.RightVector
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+                moveDir = moveDir - camera.CFrame.RightVector
+            end
+            
+            -- Space (Up) / LeftControl (Down)
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                moveDir = moveDir + Vector3.new(0, 1, 0)
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+                moveDir = moveDir - Vector3.new(0, 1, 0)
+            end
+            
+            if moveDir.Magnitude > 0.1 then
+                newPos = newPos + moveDir.Unit * (FlySpeed * step)
+            end
+            -- No gravity/falling
+        else
+            -- Hover Mode: Float above ground + Speed Boost
+            local targetY = groundY + GhostFloatHeight
+            
+            -- Forward Tilt (Diving Ghost)
+            -- We apply this to CFrame later
+            
+            -- Speed Boost
+            if humanoid.MoveDirection.Magnitude > 0.1 then
+                local moveDir = humanoid.MoveDirection
+                newPos = newPos + (moveDir * GhostBoostAmount * step * 5)
+            end
+            
+            -- Jump Check
+            local state = humanoid:GetState()
+            local isJumping = (state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall)
+            
+            -- Store current Y velocity before we set CFrame
+            local currentYVelocity = hrp.AssemblyLinearVelocity.Y
+            
+            if not isJumping then
+                -- Lock to float height when not jumping
+                newPos = Vector3.new(newPos.X, targetY, newPos.Z)
+            else
+                -- When jumping, allow natural vertical movement
+                -- Don't lock Y position, let velocity move it
+                newPos = Vector3.new(newPos.X, newPos.Y + (currentYVelocity * step), newPos.Z)
+            end
+        end
+        
+        -- Apply Position & Tilt
+        -- FIX: Don't tilt CFrame directly to avoid camera jitter
+        -- Just apply position and direction
+        if Settings.GhostFly then
+             hrp.CFrame = CFrame.new(newPos, newPos + camera.CFrame.LookVector)
+        else
+             hrp.CFrame = CFrame.new(newPos, newPos + currentCFrame.LookVector)
+        end
+        
+        -- Zero Physics (but preserve Y velocity when jumping in hover mode)
+        local state = humanoid:GetState()
+        local isJumping = (state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall)
+        
+        if Settings.GhostFly then
+            -- In fly mode, zero all velocity
+            hrp.AssemblyLinearVelocity = Vector3.zero
+        else
+            -- In hover mode, preserve Y velocity when jumping
+            if isJumping then
+                hrp.AssemblyLinearVelocity = Vector3.new(0, hrp.AssemblyLinearVelocity.Y, 0)
+            else
+                hrp.AssemblyLinearVelocity = Vector3.zero
+            end
+        end
+        hrp.AssemblyAngularVelocity = Vector3.zero
+        
+        -- Network Ownership
+        if (tick() % 0.1 < 0.02) then pcall(function() hrp:SetNetworkOwner(LocalPlayer) end) end
+
+        -- 2. VISUALS
+        -- Just stand still (idle pose)
+        -- Since we disabled the Animate script, the character will naturally freeze or idle.
+        -- We don't apply any extra tilting or limb hiding as requested.
+
+    elseif ghostActive then
+        -- CLEANUP
+        ghostActive = false
+        local animScript = char:FindFirstChild("Animate")
+        if animScript then animScript.Disabled = false end
+        hrp.AssemblyLinearVelocity = Vector3.new(0, -10, 0) 
+    end
+end)
+
+-- Reset on character respawn
+LocalPlayer.CharacterAdded:Connect(function()
+    if ghostConnection then
+        ghostConnection:Disconnect()
+        ghostConnection = nil
+    end
+    lastPosition = nil
+    legMovementCounter = 0
+    ghostAnimationTime = 0
+    lastGhostState = false
+    
+    -- Restart if enabled
+    task.wait(0.5)
+    if Settings.GhostMovement then
+        local char = LocalPlayer.Character
+        if char and char:FindFirstChild("HumanoidRootPart") then
+            lastPosition = char.HumanoidRootPart.Position
+            startGhostMovement()
+        end
+    end
+end)
+
+-- ==================== BALL MAGNET (BALL FLIES TO YOU) ====================
+local BallMagnetActive = false
+local ballMagnetConnection = nil
+local magnetActive = false
+
+local function findFootball()
+    for _, obj in pairs(workspace:GetDescendants()) do
+        if obj.Name == "Football" and obj:IsA("BasePart") then
+            return obj
+        end
+    end
+    return nil
+end
+
+local function isEligibleReceiver()
+    local char = LocalPlayer.Character
+    if not char then return false end
+    
+    local teamFolder = char:FindFirstChild("Team")
+    if teamFolder then
+        local role = teamFolder:FindFirstChild("Role")
+        if role and role.Value then
+            local roleValue = role.Value:lower()
+            return roleValue:match("wr") or roleValue:match("te") or roleValue:match("rb") or roleValue:match("receiver")
+        end
+    end
+    return true
+end
+
+local function startBallMagnet()
+    if ballMagnetConnection then return end
+    
+    BallMagnetActive = true
+    local lastVelocity = Vector3.zero
+    magnetActive = false
+    
+    ballMagnetConnection = RunService.Heartbeat:Connect(function(step)
+        if not BallMagnetActive then return end
+        
+        local char = LocalPlayer.Character
+        if not char then return end
+        
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        local rightHand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
+        if not hrp or not rightHand then return end
+        
+        local football = findFootball()
+        if not football then
+            magnetActive = false
+            return
+        end
+        
+        local currentVel = football.AssemblyLinearVelocity
+        local handPos = rightHand.Position
+        local ballPos = football.Position
+        local distance = (ballPos - handPos).Magnitude
+        
+        -- Stop when ball is caught
+        if distance < 2 and magnetActive then
+            magnetActive = false
+            return
+        end
+        
+        -- Detect throw (velocity > 25 studs/sec) - ANYWHERE IN SERVER
+        if not magnetActive and currentVel.Magnitude > 25 and lastVelocity.Magnitude < 25 then
+            if isEligibleReceiver() then
+                magnetActive = true
+            end
+        end
+        
+        -- MAGNET THE BALL TO YOUR HANDS
+        if magnetActive and distance > 1 then
+            -- Calculate direction from ball to your hand
+            local directionToHand = (handPos - ballPos).Unit
+            
+            -- Super aggressive force - scales with distance
+            local magnetStrength
+            if distance > 100 then
+                magnetStrength = 500 -- YANK it across the field
+            elseif distance > 50 then
+                magnetStrength = 300 -- Very strong pull
+            elseif distance > 20 then
+                magnetStrength = 150 -- Strong pull
+            else
+                magnetStrength = 80 -- Smooth into hands
+            end
+            
+            -- Apply velocity directly towards your hand
+            local targetVelocity = directionToHand * magnetStrength
+            
+            -- Override the ball's velocity to fly to you
+            football.AssemblyLinearVelocity = targetVelocity
+            
+            -- Try to take network ownership for better control
+            pcall(function() football:SetNetworkOwner(LocalPlayer) end)
+        end
+        
+        lastVelocity = currentVel
+    end)
+end
+
+local function stopBallMagnet()
+    BallMagnetActive = false
+    magnetActive = false
+    if ballMagnetConnection then
+        ballMagnetConnection:Disconnect()
+        ballMagnetConnection = nil
+    end
+end
+
+-- Ball Magnet Toggle with keybind
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if isKeybind(input, Keybinds.BallMagnet) and Settings.BallMagnet then
+        Settings.BallMagnet = not Settings.BallMagnet
+        if Settings.BallMagnet then
+            startBallMagnet()
+        else
+            stopBallMagnet()
+        end
+    end
+end)
+
+-- Monitor toggle state
+local lastBallMagnetState = false
+RunService.Heartbeat:Connect(function()
+    if Settings.BallMagnet ~= lastBallMagnetState then
+        lastBallMagnetState = Settings.BallMagnet
+        if Settings.BallMagnet then
+            startBallMagnet()
+        else
+            stopBallMagnet()
+        end
+    end
+end)
+
+-- Clean up on character respawn
+LocalPlayer.CharacterAdded:Connect(function()
+    stopBallMagnet()
+    task.wait(0.5)
+    if Settings.BallMagnet then
+        startBallMagnet()
+    end
+end)
